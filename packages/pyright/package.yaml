@@ -1,0 +1,24 @@
+name: pyright
+description: Static type checker for Python.
+homepage: https://github.com/microsoft/pyright
+licenses:
+- MIT
+languages:
+- Python
+categories:
+- LSP
+source:
+  id: pkg:npm/pyright@1.1.414
+schemas:
+  lsp: vscode:https://raw.githubusercontent.com/microsoft/pyright/{{version}}/packages/vscode-pyright/package.json
+bin:
+  pyright: npm:pyright
+  pyright-langserver: npm:pyright-langserver
+neovim:
+  lspconfig: pyright
+kiln:
+  server:
+    command: pyright-langserver --stdio
+    languages: [python]
+    project: [pyproject.toml, pyrightconfig.json, setup.py, setup.cfg]
+    rank: 2

@@ -1,0 +1,2 @@
+[alias]
+registry = "run --quiet --package registry --"

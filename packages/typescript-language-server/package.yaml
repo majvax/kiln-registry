@@ -1,0 +1,26 @@
+name: typescript-language-server
+description: TypeScript & JavaScript Language Server.
+homepage: https://github.com/typescript-language-server/typescript-language-server
+licenses:
+- MIT
+languages:
+- TypeScript
+- JavaScript
+categories:
+- LSP
+source:
+  id: pkg:npm/typescript-language-server@6.1.0
+  extra_packages:
+  - typescript@6.0.3
+schemas:
+  lsp: vscode:https://raw.githubusercontent.com/microsoft/vscode/main/extensions/typescript-language-features/package.json
+bin:
+  typescript-language-server: npm:typescript-language-server
+neovim:
+  lspconfig: ts_ls
+kiln:
+  server:
+    command: typescript-language-server --stdio
+    languages: [typescript, typescriptreact, javascript, javascriptreact]
+    project: [tsconfig.json, jsconfig.json, package.json]
+    rank: 1

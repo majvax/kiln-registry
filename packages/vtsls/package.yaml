@@ -1,0 +1,24 @@
+name: vtsls
+description: LSP wrapper around the TypeScript extension bundled with VSCode.
+homepage: https://github.com/yioneko/vtsls
+licenses:
+- MIT
+languages:
+- JavaScript
+- TypeScript
+categories:
+- LSP
+source:
+  id: pkg:npm/%40vtsls/language-server@0.3.0
+schemas:
+  lsp: https://raw.githubusercontent.com/yioneko/vtsls/server-v{{version}}/packages/service/configuration.schema.json
+bin:
+  vtsls: npm:vtsls
+neovim:
+  lspconfig: vtsls
+kiln:
+  server:
+    command: vtsls --stdio
+    languages: [typescript, typescriptreact, javascript, javascriptreact]
+    project: [tsconfig.json, jsconfig.json, package.json]
+    rank: 2

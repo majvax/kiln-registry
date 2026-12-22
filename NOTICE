@@ -1,0 +1,4 @@
+The package descriptions in packages/ (all but their "kiln" sections) come from
+mason-registry, https://github.com/mason-org/mason-registry, under the Apache
+License 2.0, https://www.apache.org/licenses/LICENSE-2.0. They are converted to one
+YAML file each from its registry.json, with a "kiln" section added.

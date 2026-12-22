@@ -1,0 +1,4 @@
+target/
+dist/
+# Secret signing keys never belong here (keys/ holds public ones only).
+*.key

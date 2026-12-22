@@ -1,0 +1,3 @@
+# Forge refuses a key with \r\n lines.
+* text=auto eol=lf
+*.kiln binary
