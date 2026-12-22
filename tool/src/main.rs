@@ -12,6 +12,8 @@ type Result<T> = std::result::Result<T, String>;
 const MASON: &str = "https://github.com/mason-org/mason-registry/releases/latest/download/registry.json.zip";
 /// The sources Kiln's installer handles (plugin/mason in Kiln).
 const SOURCES: [&str; 7] = ["github", "generic", "openvsx", "npm", "pypi", "cargo", "golang"];
+/// Plugins that come with Kiln and start their tools themselves: a package may need them.
+const BUILT_IN: [&str; 1] = ["kiln.grammar"];
 const MAX_PLUGIN: u64 = 64 << 20; // unpacked, in all
 
 fn main() {
@@ -189,14 +191,14 @@ fn check_package(p: &Map<String, Json>, folder: &str, marketplace: &BTreeSet<Str
         match key.as_str() {
             "server" | "checker" => check_tool(key, value, p, &mut bad),
             "needs" => match value.as_str() {
-                Some(id) if marketplace.contains(id) => {}
-                _ => bad.push(format!("needs: no plugin {value} in plugins/")),
+                Some(id) if BUILT_IN.contains(&id) || marketplace.contains(id) => {}
+                _ => bad.push(format!("needs: no plugin {value} in plugins/, nor in Kiln")),
             },
             _ => bad.push(format!("kiln.{key}: not a key (server, checker, needs)")),
         }
     }
-    if !kiln.contains_key("server") && !kiln.contains_key("checker") {
-        bad.push("kiln: neither a server nor a checker".into());
+    if !["server", "checker", "needs"].iter().any(|key| kiln.contains_key(*key)) {
+        bad.push("kiln: neither a server, nor a checker, nor a plugin that uses it".into());
     }
     bad
 }

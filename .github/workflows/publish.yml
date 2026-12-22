@@ -1,0 +1,34 @@
+# Checks the registry; on main, publishes dist/ as the latest release: what Kiln downloads.
+name: Publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency: publish-${{ github.ref }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo registry build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: gh release create "r$RUN" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Registry $RUN" --notes "Built from $GITHUB_SHA."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}

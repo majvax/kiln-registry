@@ -27,7 +27,7 @@ kiln:
     title: linter (Ruff)
     command: ruff server
     languages: [python]
-  needs: kiln.grammar          # optional: a plugin of plugins/ it works with
+  needs: kiln.grammar          # or neither: a plugin starts it, one of plugins/ or Kiln's own
 ```
 
 Most tools need nothing else. A plugin is for one that needs code: a preview, settings
@@ -48,4 +48,6 @@ cargo registry check                        # everything, signatures included
 cargo registry build                        # dist/: registry.json, plugins.json, the .kiln files
 ```
 
-`registry.json` is a list in Mason's format.
+`registry.json` is a list in Mason's format. Each push to `main` publishes `dist/` as a
+release, which Kiln downloads once a day:
+https://github.com/majvax/kiln-registry/releases/latest/download/registry.json
