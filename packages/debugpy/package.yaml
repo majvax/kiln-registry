@@ -1,0 +1,19 @@
+name: debugpy
+description: An implementation of the Debug Adapter Protocol for Python.
+homepage: https://github.com/microsoft/debugpy
+licenses:
+- MIT
+languages:
+- Python
+categories:
+- DAP
+source:
+  id: pkg:pypi/debugpy@1.8.23
+bin:
+  debugpy: pyvenv:debugpy
+  debugpy-adapter: pyvenv:debugpy.adapter
+kiln:
+  debugger:
+    command: debugpy-adapter
+    languages: [python]
+    types: [debugpy, python]
