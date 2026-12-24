@@ -1,0 +1,23 @@
+name: intelephense
+description: Professional PHP tooling for any Language Server Protocol capable editor.
+homepage: https://intelephense.com
+licenses:
+- MIT
+languages:
+- PHP
+categories:
+- LSP
+source:
+  id: pkg:npm/intelephense@1.18.5
+schemas:
+  lsp: vscode:https://raw.githubusercontent.com/bmewburn/vscode-intelephense/master/package.json
+bin:
+  intelephense: npm:intelephense
+neovim:
+  lspconfig: intelephense
+kiln:
+  server:
+    command: intelephense --stdio
+    languages: [php]
+    project: [composer.json]
+    rank: 2
