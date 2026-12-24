@@ -1,0 +1,18 @@
+name: delve
+description: Delve is a debugger for the Go programming language.
+homepage: https://github.com/go-delve/delve
+licenses:
+- MIT
+languages:
+- Go
+categories:
+- DAP
+source:
+  id: pkg:golang/github.com/go-delve/delve@v1.28.0#cmd/dlv
+bin:
+  dlv: golang:dlv
+kiln:
+  debugger:
+    command: dlv dap --listen=127.0.0.1:{port}
+    languages: [go]
+    types: [go]
