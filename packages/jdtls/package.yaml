@@ -43,3 +43,22 @@ kiln:
     command: jdtls
     languages: [java]
     project: [pom.xml, build.gradle, build.gradle.kts]
+  # Mason's is a snapshot, which Eclipse has deleted: the release of the same version.
+  source:
+    id: pkg:generic/eclipse/eclipse.jdt.ls@v1.64.0
+    download:
+    - target: [darwin_x64, darwin_arm64]
+      files:
+        jdtls.tar.gz: https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz
+        lombok.jar: https://projectlombok.org/downloads/lombok.jar
+      config: config_mac/
+    - target: linux
+      files:
+        jdtls.tar.gz: https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz
+        lombok.jar: https://projectlombok.org/downloads/lombok.jar
+      config: config_linux/
+    - target: win
+      files:
+        jdtls.tar.gz: https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz
+        lombok.jar: https://projectlombok.org/downloads/lombok.jar
+      config: config_win/
