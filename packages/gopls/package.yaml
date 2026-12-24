@@ -18,5 +18,5 @@ neovim:
 kiln:
   server:
     command: gopls
-    languages: [go]
+    languages: [go, go.mod]
     project: [go.work, go.mod]

@@ -1,0 +1,20 @@
+name: graphql-language-service-cli
+description: GraphQL Language Service provides an interface for building GraphQL language services for IDEs.
+homepage: https://www.npmjs.com/package/graphql-language-service-cli
+licenses:
+- MIT
+languages:
+- GraphQL
+categories:
+- LSP
+source:
+  id: pkg:npm/graphql-language-service-cli@5.0.0
+bin:
+  graphql-lsp: npm:graphql-lsp
+neovim:
+  lspconfig: graphql
+kiln:
+  server:
+    command: graphql-lsp server --method stream
+    languages: [graphql]
+    project: [.graphqlrc, .graphqlrc.yml, .graphqlrc.yaml, .graphqlrc.json, graphql.config.js, graphql.config.ts, graphql.config.json, graphql.config.yml]

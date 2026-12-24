@@ -1,0 +1,19 @@
+name: dockerfile-language-server
+description: A language server for Dockerfiles powered by Node.js, TypeScript, and VSCode technologies.
+homepage: https://github.com/rcjsuen/dockerfile-language-server-nodejs
+licenses:
+- MIT
+languages:
+- Docker
+categories:
+- LSP
+source:
+  id: pkg:npm/dockerfile-language-server-nodejs@0.15.0
+bin:
+  docker-langserver: npm:docker-langserver
+neovim:
+  lspconfig: dockerls
+kiln:
+  server:
+    command: docker-langserver --stdio
+    languages: [dockerfile]
