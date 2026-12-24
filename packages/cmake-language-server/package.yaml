@@ -18,3 +18,7 @@ kiln:
     command: cmake-language-server
     languages: [cmake]
     rank: 2
+  # It does not start with pygls 2, which it does not say.
+  source:
+    id: pkg:pypi/cmake-language-server@0.1.11
+    extra_packages: [pygls<2]

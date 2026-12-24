@@ -34,3 +34,13 @@ kiln:
   server:
     command: OmniSharp -lsp
     languages: [csharp]
+  # Mason's files (-net6.0) are not in this version, which runs on .NET 10.
+  source:
+    id: pkg:github/OmniSharp/omnisharp-roslyn@v2.0.0
+    asset:
+    - {target: darwin_x64, file: "omnisharp-osx-x64.zip:libexec/"}
+    - {target: darwin_arm64, file: "omnisharp-osx-arm64.zip:libexec/"}
+    - {target: linux_x64, file: "omnisharp-linux-x64.zip:libexec/"}
+    - {target: linux_arm64, file: "omnisharp-linux-arm64.zip:libexec/"}
+    - {target: win_x64, file: "omnisharp-win-x64.zip:libexec/"}
+    - {target: win_arm64, file: "omnisharp-win-arm64.zip:libexec/"}
