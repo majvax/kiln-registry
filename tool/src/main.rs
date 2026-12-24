@@ -1,4 +1,7 @@
 //! Keeps the registry: see README.md. Run from the repository's root.
+mod install;
+mod probe;
+
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::{Map, Value as Json, json};
 use sha2::{Digest, Sha256, Sha512};
@@ -12,8 +15,16 @@ type Result<T> = std::result::Result<T, String>;
 const MASON: &str = "https://github.com/mason-org/mason-registry/releases/latest/download/registry.json.zip";
 /// The sources Kiln's installer handles (plugin/mason in Kiln).
 const SOURCES: [&str; 7] = ["github", "generic", "openvsx", "npm", "pypi", "cargo", "golang"];
-/// Plugins that come with Kiln and start their tools themselves: a package may need them.
-const BUILT_IN: [&str; 1] = ["kiln.grammar"];
+/// Plugins that come with Kiln and start their tools themselves: a package may
+/// need them. With the commands they run, for `try`.
+const BUILT_IN: [(&str, &[&str]); 1] = [("kiln.grammar", &["harper-ls --stdio", "ltex-ls-plus"])];
+/// The language ids Kiln gives files: src/editor/languages.cpp, the first id of
+/// each syntax in plugin/languages/syntaxes, and those of its typst and
+/// markdown plugins. A tool for another language would never run.
+const LANGUAGES: &str = "bat bibtex c cmake cpp csharp css csv dart diff dockerfile elixir glsl go go.mod graphql haskell hlsl html \
+    ignore ini java javascript javascriptreact json kotlin latex less log lua makefile markdown nim nix objective-c objective-cpp \
+    ocaml odin perl php plaintext powershell proto python r ruby rust scala scss shellscript swift terraform toml tsv typescript \
+    typescriptreact typst xml yaml zig";
 const MAX_PLUGIN: u64 = 64 << 20; // unpacked, in all
 
 fn main() {
@@ -23,9 +34,13 @@ fn main() {
         ["add", names @ ..] if !names.is_empty() => add(names),
         ["sync"] => sync(),
         ["pack", dir, out] => pack(Path::new(dir), Path::new(out)),
-        ["check"] => load().map(|r| println!("{} packages, {} plugins: ok", r.packages.len(), r.plugins.len())),
+        ["try", rest @ ..] => try_packages(rest),
+        ["check"] => load().map(|r| {
+            r.notes.iter().for_each(|note| println!("{note}"));
+            println!("{} packages, {} plugins: ok", r.packages.len(), r.plugins.len());
+        }),
         ["build"] => build(),
-        _ => Err("usage: cargo registry add <package>... | sync | pack <signed plugin folder> <file.kiln> | check | build".into()),
+        _ => Err("usage: cargo registry add <package>... | sync | try [--open <language>=<file>] [<package>...] | pack <signed plugin folder> <file.kiln> | check | build".into()),
     };
     if let Err(e) = done {
         eprintln!("{e}");
@@ -81,16 +96,58 @@ fn sync() -> Result<()> {
             eprintln!("{name}: no longer in Mason's registry, left as it is");
             continue;
         };
-        let mut new = new.clone();
-        if let Some(kiln) = old.get("kiln") {
-            new.insert("kiln".into(), kiln.clone());
-        }
-        if new != old {
-            write_package(&path, &new)?;
-            println!("{name}: {} -> {}", source_id(&old), source_id(&new));
+        // The kiln section comes last, and stays as it was written.
+        let text = fs::read_to_string(&path).map_err(at(&path))?;
+        let kiln = text.find("\nkiln:").map_or("", |start| &text[start + 1..]);
+        let masons = old.iter().filter(|(key, _)| *key != "kiln");
+        if !masons.eq(new.iter()) {
+            write_package(&path, new)?;
+            fs::write(&path, fs::read_to_string(&path).map_err(at(&path))? + kiln).map_err(at(&path))?;
+            println!("{name}: {} -> {}", source_id(&old), source_id(new));
+            if old["kiln"].get("source").is_some() {
+                println!("{name}: has a source of its own (kiln.source): is it still needed?");
+            }
         }
     }
     Ok(())
+}
+
+// ------------------------------------------------------------------- try
+
+/// Installs each package (all of them without a name), says hello to its
+/// server, and deletes it. In target/: /tmp is often in memory.
+fn try_packages(mut names: &[&str]) -> Result<()> {
+    let mut open = None;
+    if let ["--open", what, rest @ ..] = names {
+        let (language, file) = what.split_once('=').ok_or("--open <language>=<file>")?;
+        open = Some(probe::Open { language: language.into(), file: fs::canonicalize(file).map_err(at(Path::new(file)))? });
+        names = rest;
+    }
+    let mut packages = Vec::new();
+    for dir in folders("packages")? {
+        packages.push(as_published(read_package(&dir.join("package.yaml"))?));
+    }
+    let name_of = |p: &Map<String, Json>| p.get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
+    if let Some(unknown) = names.iter().find(|n| !packages.iter().any(|p| name_of(p) == **n)) {
+        return Err(format!("no package {unknown} in packages/"));
+    }
+    packages.retain(|p| names.is_empty() || names.contains(&name_of(p).as_str()));
+    let root = std::env::current_dir().map_err(|e| e.to_string())?.join("target/try").join(process::id().to_string());
+    let caches = root.join("caches");
+    let mut failed = Vec::new();
+    for package in &packages {
+        let name = name_of(package);
+        match probe::try_package(package, &root.join(&name), &caches, open.as_ref()) {
+            Ok(probe::Outcome::Answered(how)) => println!("ok       {name}: {how}"),
+            Ok(probe::Outcome::Skipped(why)) => println!("skipped  {name}: {why}"),
+            Err(e) => {
+                println!("FAILED   {name}: {e}");
+                failed.push(name);
+            }
+        }
+    }
+    probe::remove(&root)?;
+    if failed.is_empty() { Ok(()) } else { Err(format!("{} of {} failed: {}", failed.len(), packages.len(), failed.join(", "))) }
 }
 
 // ------------------------------------------------------------------- reading
@@ -99,6 +156,7 @@ struct Registry {
     packages: Vec<Map<String, Json>>,
     plugins: Vec<Json>,
     files: Vec<(PathBuf, String)>, // each .kiln, and its name in dist/
+    notes: Vec<String>,            // worth knowing, not wrong
 }
 
 fn file_name(path: &Path) -> String {
@@ -122,13 +180,22 @@ fn read_package(path: &Path) -> Result<Map<String, Json>> {
     serde_yaml_ng::from_str(&fs::read_to_string(path).map_err(at(path))?).map_err(at(path))
 }
 
+/// The package as Kiln gets it: its kiln section may have a source to use
+/// instead of Mason's.
+fn as_published(mut package: Map<String, Json>) -> Map<String, Json> {
+    if let Some(source) = package.get_mut("kiln").and_then(Json::as_object_mut).and_then(|kiln| kiln.shift_remove("source")) {
+        package.insert("source".into(), source);
+    }
+    package
+}
+
 fn source_id(p: &Map<String, Json>) -> &str {
     p.get("source").and_then(|s| s.get("id")).and_then(Json::as_str).unwrap_or("")
 }
 
 /// Everything, checked: all that is wrong at once.
 fn load() -> Result<Registry> {
-    let mut r = Registry { packages: Vec::new(), plugins: Vec::new(), files: Vec::new() };
+    let mut r = Registry { packages: Vec::new(), plugins: Vec::new(), files: Vec::new(), notes: Vec::new() };
     let mut problems = Vec::new();
     let keys = public_keys()?;
     let mut ids = BTreeSet::new();
@@ -148,16 +215,34 @@ fn load() -> Result<Registry> {
         }
     }
     let marketplace: BTreeSet<String> = r.plugins.iter().filter_map(|p| p["id"].as_str().map(str::to_owned)).collect();
+    let mut ranks: BTreeMap<(String, u64), String> = BTreeMap::new();
     for dir in folders("packages")? {
         let path = dir.join("package.yaml");
         let mut package = match read_package(&path) {
-            Ok(p) => p,
+            Ok(p) => as_published(p),
             Err(e) => {
                 problems.push(e);
                 continue;
             }
         };
         problems.extend(check_package(&package, &file_name(&dir), &marketplace).into_iter().map(|e| format!("{}: {e}", path.display())));
+        // Kiln must be able to install it on one of its systems at least.
+        let systems = [install::Machine::linux("/".into()), install::Machine::windows("/".into())];
+        let cannot: Vec<String> =
+            systems.iter().filter_map(|m| install::plan(&package, m, true).err().map(|e| format!("{}: {e}", m.name()))).collect();
+        match cannot.as_slice() {
+            [] => {}
+            [one] => r.notes.push(format!("{}: {one}", file_name(&dir))),
+            _ => problems.push(format!("{}: {}", path.display(), cannot.join("; "))),
+        }
+        // Two servers of the same rank for a language: which is its default?
+        let server = &package.get("kiln").cloned().unwrap_or_default()["server"];
+        for language in server["languages"].as_array().into_iter().flatten().filter_map(Json::as_str) {
+            let rank = server["rank"].as_u64().unwrap_or(1);
+            if let Some(other) = ranks.insert((language.to_owned(), rank), file_name(&dir)) {
+                problems.push(format!("{}: {other} has rank {rank} for {language} too", path.display()));
+            }
+        }
         let own = dir.join("plugin.kiln");
         if own.exists() {
             match plugin(&own, &mut r) {
@@ -189,16 +274,16 @@ fn check_package(p: &Map<String, Json>, folder: &str, marketplace: &BTreeSet<Str
     };
     for (key, value) in kiln {
         match key.as_str() {
-            "server" | "checker" => check_tool(key, value, p, &mut bad),
+            "server" | "checker" | "debugger" => check_tool(key, value, p, &mut bad),
             "needs" => match value.as_str() {
-                Some(id) if BUILT_IN.contains(&id) || marketplace.contains(id) => {}
+                Some(id) if BUILT_IN.iter().any(|(built_in, _)| *built_in == id) || marketplace.contains(id) => {}
                 _ => bad.push(format!("needs: no plugin {value} in plugins/, nor in Kiln")),
             },
-            _ => bad.push(format!("kiln.{key}: not a key (server, checker, needs)")),
+            _ => bad.push(format!("kiln.{key}: not a key (server, checker, debugger, needs)")),
         }
     }
-    if !["server", "checker", "needs"].iter().any(|key| kiln.contains_key(*key)) {
-        bad.push("kiln: neither a server, nor a checker, nor a plugin that uses it".into());
+    if !["server", "checker", "debugger", "needs"].iter().any(|key| kiln.contains_key(*key)) {
+        bad.push("kiln: neither a server, nor a checker, nor a debugger, nor a plugin that uses it".into());
     }
     bad
 }
@@ -216,21 +301,29 @@ fn check_tool(kind: &str, tool: &Json, p: &Map<String, Json>, bad: &mut Vec<Stri
     if !tool.get("languages").is_some_and(list) {
         bad.push(format!("kiln.{kind}.languages: a list of language ids"));
     }
+    for language in tool.get("languages").and_then(Json::as_array).into_iter().flatten().filter_map(Json::as_str) {
+        if !LANGUAGES.split_whitespace().any(|known| known == language) {
+            bad.push(format!("kiln.{kind}.languages: Kiln gives no file the language \"{language}\" (LANGUAGES, in tool/src/main.rs)"));
+        }
+    }
     for (key, value) in tool {
         let ok = match (kind, key.as_str()) {
             (_, "command" | "languages") => true, // above
             ("server", "project") => list(value),
             ("server", "rank") => value.as_u64().is_some_and(|n| n > 0),
             ("checker", "title") => value.is_string(),
-            (_, "settings") => value.is_object(),
+            ("debugger", "types") => list(value),
+            ("checker", "settings") => value.is_object(),
             _ => false,
         };
         if !ok {
             bad.push(format!("kiln.{kind}.{key}: not a key of a {kind}, or not its type"));
         }
     }
-    if kind == "checker" && !tool.contains_key("title") {
-        bad.push("kiln.checker.title is missing".into());
+    for (of, key) in [("checker", "title"), ("debugger", "types")] {
+        if kind == of && !tool.contains_key(key) {
+            bad.push(format!("kiln.{kind}.{key} is missing"));
+        }
     }
 }
 
